@@ -1,3 +1,5 @@
 *~
 /diskio-prober
 /output.bin
+/docker-build
+/docker-push
