@@ -5,7 +5,7 @@ repo := "oklischat"
 docker := require("docker")
 
 build:
-	go build -o "{{appname}}"
+	CGO_ENABLED=0 go build -o "{{appname}}"
 
 run: build
 	./"{{appname}}"
