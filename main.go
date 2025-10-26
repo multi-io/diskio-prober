@@ -27,11 +27,13 @@ var (
 )
 
 func main() {
-	var n int
-	flag.IntVar(&n, "n", defaultNumberOfBytes, "number of bytes to write")
-	outputFileName := flag.String("o", defaultOutputFileName, "output file name")
-	sleepDuration := flag.Duration("s", defaultSleepDuration, "sleep duration")
-	metricsPort := flag.String("metrics-port", defaultMetricsPort, "port for Prometheus metrics endpoint")
+	var n int64
+	var outputFileName, metricsPort string
+	var sleepDuration time.Duration
+	flag.Int64Var(&n, "n", defaultNumberOfBytes, "number of bytes to write")
+	flag.StringVar(&outputFileName, "o", defaultOutputFileName, "output file name")
+	flag.DurationVar(&sleepDuration, "s", defaultSleepDuration, "sleep duration")
+	flag.StringVar(&metricsPort, "metrics-port", defaultMetricsPort, "port for Prometheus metrics endpoint")
 	flag.Parse()
 
 	// Register Prometheus metrics
@@ -40,8 +42,8 @@ func main() {
 	// Start Prometheus metrics server
 	go func() {
 		http.Handle("/metrics", promhttp.Handler())
-		log.Printf("Starting Prometheus metrics server on port %s", *metricsPort)
-		log.Fatal(http.ListenAndServe(":"+*metricsPort, nil))
+		log.Printf("Starting Prometheus metrics server on port %s", metricsPort)
+		log.Fatal(http.ListenAndServe(":"+metricsPort, nil))
 	}()
 
 	inFile, err := os.Open("/dev/urandom")
@@ -50,34 +52,33 @@ func main() {
 	}
 	defer inFile.Close()
 
-	outFile, err := os.OpenFile(*outputFileName, os.O_RDWR|os.O_CREATE, 0666)
+	outFile, err := os.OpenFile(outputFileName, os.O_RDWR|os.O_CREATE, 0666)
 	if err != nil {
-		log.Fatalf("Failed to create %s: %v", *outputFileName, err)
+		log.Fatalf("Failed to create %s: %v", outputFileName, err)
 	}
 	defer outFile.Close()
 
 	stat, err := outFile.Stat()
 	if err != nil {
-		log.Fatalf("Failed to stat %s: %v", *outputFileName, err)
+		log.Fatalf("Failed to stat %s: %v", outputFileName, err)
 	}
-	needsInitialization := stat.Size() < int64(n)
-	if needsInitialization {
+	if stat.Size() < n {
 		if _, err := outFile.Seek(0, io.SeekStart); err != nil {
-			log.Fatalf("Failed to seek to start of %s: %v", *outputFileName, err)
+			log.Fatalf("Failed to seek to start of %s: %v", outputFileName, err)
 		}
-		if _, err := io.CopyN(outFile, inFile, int64(n)); err != nil {
+		if _, err := io.CopyN(outFile, inFile, n); err != nil {
 			log.Fatalf("Failed to copy: %v", err)
 		}
 	}
 
 	for {
 		if _, err := outFile.Seek(0, io.SeekStart); err != nil {
-			log.Fatalf("Failed to seek to start of %s: %v", *outputFileName, err)
+			log.Fatalf("Failed to seek to start of %s: %v", outputFileName, err)
 		}
 
 		startTime := time.Now()
 
-		written, err := io.CopyN(outFile, inFile, int64(n))
+		written, err := io.CopyN(outFile, inFile, n)
 		if err != nil {
 			log.Fatalf("Failed to copy: %v", err)
 		}
@@ -93,6 +94,6 @@ func main() {
 
 		log.Printf("Written %d bytes in %v (%.2f bytes/sec)\n", written, duration, bytesPerSecond)
 
-		time.Sleep(*sleepDuration)
+		time.Sleep(sleepDuration)
 	}
 }
