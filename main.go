@@ -4,14 +4,26 @@ import (
 	"flag"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 const (
 	defaultNumberOfBytes  = 1024 * 1024 * 100 // 100MB
 	defaultSleepDuration  = 30 * time.Second
 	defaultOutputFileName = "output.bin"
+	defaultMetricsPort    = "8080"
+)
+
+var (
+	bytesWrittenPerSecond = prometheus.NewGauge(prometheus.GaugeOpts{
+		Name: "diskio_prober_bytes_written_per_second",
+		Help: "Number of bytes written per second to the output file",
+	})
 )
 
 func main() {
@@ -19,7 +31,18 @@ func main() {
 	flag.IntVar(&n, "n", defaultNumberOfBytes, "number of bytes to write")
 	outputFileName := flag.String("o", defaultOutputFileName, "output file name")
 	sleepDuration := flag.Duration("s", defaultSleepDuration, "sleep duration")
+	metricsPort := flag.String("metrics-port", defaultMetricsPort, "port for Prometheus metrics endpoint")
 	flag.Parse()
+
+	// Register Prometheus metrics
+	prometheus.MustRegister(bytesWrittenPerSecond)
+
+	// Start Prometheus metrics server
+	go func() {
+		http.Handle("/metrics", promhttp.Handler())
+		log.Printf("Starting Prometheus metrics server on port %s", *metricsPort)
+		log.Fatal(http.ListenAndServe(":"+*metricsPort, nil))
+	}()
 
 	inFile, err := os.Open("/dev/urandom")
 	if err != nil {
@@ -61,7 +84,14 @@ func main() {
 		if err := outFile.Sync(); err != nil {
 			log.Fatalf("Failed to sync: %v", err)
 		}
-		log.Printf("Written %d bytes in %v\n", written, time.Since(startTime))
+
+		duration := time.Since(startTime)
+		bytesPerSecond := float64(written) / duration.Seconds()
+
+		// Update Prometheus metric
+		bytesWrittenPerSecond.Set(bytesPerSecond)
+
+		log.Printf("Written %d bytes in %v (%.2f bytes/sec)\n", written, duration, bytesPerSecond)
 
 		time.Sleep(*sleepDuration)
 	}
