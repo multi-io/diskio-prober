@@ -9,13 +9,16 @@ import (
 )
 
 const (
-	defaultNumberOfBytes = 1024 * 1024 * 100 // 100MB
+	defaultNumberOfBytes  = 1024 * 1024 * 100 // 100MB
+	defaultSleepDuration  = 30 * time.Second
+	defaultOutputFileName = "output.bin"
 )
 
 func main() {
 	var n int
-	flag.IntVar(&n, "n", defaultNumberOfBytes, "number of bytes to read")
-	outputFileName := flag.String("o", "output.bin", "output file name")
+	flag.IntVar(&n, "n", defaultNumberOfBytes, "number of bytes to write")
+	outputFileName := flag.String("o", defaultOutputFileName, "output file name")
+	sleepDuration := flag.Duration("s", defaultSleepDuration, "sleep duration")
 	flag.Parse()
 
 	inFile, err := os.Open("/dev/urandom")
@@ -24,17 +27,42 @@ func main() {
 	}
 	defer inFile.Close()
 
-	outFile, err := os.Create(*outputFileName)
+	outFile, err := os.OpenFile(*outputFileName, os.O_RDWR|os.O_CREATE, 0666)
 	if err != nil {
 		log.Fatalf("Failed to create %s: %v", *outputFileName, err)
 	}
 	defer outFile.Close()
 
-	startTime := time.Now()
-
-	written, err := io.CopyN(outFile, inFile, int64(n))
+	stat, err := outFile.Stat()
 	if err != nil {
-		log.Fatalf("Failed to copy: %v", err)
+		log.Fatalf("Failed to stat %s: %v", *outputFileName, err)
 	}
-	log.Printf("Written %d bytes in %v\n", written, time.Since(startTime))
+	needsInitialization := stat.Size() < int64(n)
+	if needsInitialization {
+		if _, err := outFile.Seek(0, io.SeekStart); err != nil {
+			log.Fatalf("Failed to seek to start of %s: %v", *outputFileName, err)
+		}
+		if _, err := io.CopyN(outFile, inFile, int64(n)); err != nil {
+			log.Fatalf("Failed to copy: %v", err)
+		}
+	}
+
+	for {
+		if _, err := outFile.Seek(0, io.SeekStart); err != nil {
+			log.Fatalf("Failed to seek to start of %s: %v", *outputFileName, err)
+		}
+
+		startTime := time.Now()
+
+		written, err := io.CopyN(outFile, inFile, int64(n))
+		if err != nil {
+			log.Fatalf("Failed to copy: %v", err)
+		}
+		if err := outFile.Sync(); err != nil {
+			log.Fatalf("Failed to sync: %v", err)
+		}
+		log.Printf("Written %d bytes in %v\n", written, time.Since(startTime))
+
+		time.Sleep(*sleepDuration)
+	}
 }
