@@ -1,0 +1,18 @@
+stages:
+  - build
+
+variables:
+  DOCKER_HOST: "unix:///var/run/docker.sock"
+
+build_and_push:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" "$CI_REGISTRY_IMAGE"
+  script:
+    - |
+      GITTAG=$(git describe --tags --always);
+      docker build --platform linux/amd64 -t ${CI_REGISTRY_IMAGE}:$GITTAG .;
+      docker push ${CI_REGISTRY_IMAGE}:$GITTAG;
