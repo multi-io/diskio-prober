@@ -36,12 +36,14 @@ func main() {
 	flag.StringVar(&metricsPort, "metrics-port", defaultMetricsPort, "port for Prometheus metrics endpoint")
 	flag.Parse()
 
-	// Register Prometheus metrics
 	prometheus.MustRegister(bytesWrittenPerSecond)
 
-	// Start Prometheus metrics server
 	go func() {
 		http.Handle("/metrics", promhttp.Handler())
+		http.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte("OK"))
+		})
 		log.Printf("Starting Prometheus metrics server on port %s", metricsPort)
 		log.Fatal(http.ListenAndServe(":"+metricsPort, nil))
 	}()
@@ -89,7 +91,6 @@ func main() {
 		duration := time.Since(startTime)
 		bytesPerSecond := float64(written) / duration.Seconds()
 
-		// Update Prometheus metric
 		bytesWrittenPerSecond.Set(bytesPerSecond)
 
 		log.Printf("Written %d bytes in %v (%.2f bytes/sec)\n", written, duration, bytesPerSecond)
