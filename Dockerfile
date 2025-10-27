@@ -9,6 +9,5 @@ FROM alpine:3.12
 COPY --from=builder \
     /go/src/github.com/multi-io/diskio-prober/diskio-prober \
     /usr/local/bin/
-USER nobody
 
-ENTRYPOINT /usr/local/bin/diskio-prober
+ENTRYPOINT ["/usr/local/bin/diskio-prober"]
